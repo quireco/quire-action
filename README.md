@@ -42,8 +42,29 @@ jobs:
 ```
 
 Create a personal access token in Quire under **Settings → Security** and save it as the
-`QUIRE_API_TOKEN` repository secret. Quire never starts your app: point it at a running target
-with `url`, such as a preview deployment, or describe the target in the request.
+`QUIRE_API_TOKEN` repository secret.
+
+Quire needs a target to check. Either point it at one that is already running with `url`, such as
+a preview deployment, or let it start your product in the job: commit `.quire/target.yaml` (the
+services and how to start them) and, when they need an install or a build first, an executable
+`.quire/setup`. This action runs `.quire/setup` once per job, before the first Run, with or
+without `url`: a Run against a deployed URL may still run the repository's tests. Each Run then
+starts the service a check needs on a port Quire picks and stops it when the Run ends, so the
+workflow needs no install, start or wait steps of its own. The two files are a shortcut, not a
+requirement: when a start fails, or the repository has no `.quire/target.yaml`, the Run works out
+how to start the product from its shell before it reports the check blocked, and its report names
+the commands that worked so you can commit them. A Run given a `url` checks that URL, and can still start a
+service the file declares when a check needs a local, disposable instance, such as reproducing a
+bug with steps that must not run on production. Check the file locally with
+`npx @quireco/cli target check`. Linux and macOS runners; not Windows.
+
+```yaml
+- uses: quireco/quire-action@v1
+  with:
+    api-token: ${{ secrets.QUIRE_API_TOKEN }}
+    trail: onboarding
+    request: Start the app and check that a new user can finish onboarding.
+```
 
 ## Trails and contexts
 
@@ -70,6 +91,7 @@ answers it. Later Runs on the Trail re-check it.
 | `request`                  | required         | What Quire should verify, triage or re-check, in plain language.                                                           |
 | `api-token`                | `""`             | Quire personal access token. When empty, as on pull requests from forks, the step is skipped with a notice.                |
 | `url`                      | `""`             | Already-running target URL.                                                                                                |
+| `setup`                    | `true`           | Run the repository's `.quire/setup`, when it has one, once per job before the Run. `false` skips it.                       |
 | `trail`                    | `""`             | Trail name or `trl_…` ID. Empty opens a new Trail on every Run.                                                            |
 | `context`                  | `""`             | Override the detected context: `main`, `pr:<number>` or `branch:<name>`. Needs a Trail name.                               |
 | `supersede`                | `true`           | Replace follow-ups still queued on the Trail, so only the newest commit is checked.                                        |

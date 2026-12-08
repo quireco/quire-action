@@ -16,9 +16,22 @@ inputs:
     required: false
     default: ""
   url:
-    description: Already-running target URL, such as a preview deployment. Quire never starts the app.
+    description: >-
+      Already-running target URL, such as a preview deployment. Leave it empty to have Quire start
+      the product itself for the Run and stop it afterwards: from the repository's
+      `.quire/target.yaml`, or with commands the Run works out when the repository has none.
+      With a URL, the Run checks that URL and can still start a service `.quire/target.yaml`
+      declares when a check needs a local, disposable instance.
     required: false
     default: ""
+  setup:
+    description: >-
+      Run the repository's `.quire/setup`, when it has one, before the Run. It installs and builds
+      what `.quire/target.yaml` starts and what the Run's shell checks need, such as the
+      repository's own tests, so it also runs with `url`. It runs once per job, however many
+      times the job uses this action. Set `false` when the job prepares the checkout itself.
+    required: false
+    default: "true"
   trail:
     description: >-
       Trail name or `trl_…` ID to continue. Empty opens a new Trail. A name has one Trail per
@@ -155,6 +168,31 @@ runs:
         npm install --global --prefix "$prefix" "@kitlangton/terminal-control-${platform}@${TERMINAL_CONTROL_VERSION}"
         echo "$prefix/bin" >> "$GITHUB_PATH"
         "$prefix/bin/termctrl" --version
+
+    # Prepares the checkout: for the product Quire starts, and for shell checks such as the
+    # repository's tests, which a Run against a deployed URL may also run. A Run installs or
+    # builds only to repair a start that failed.
+    # The marker is in RUNNER_TEMP, which lasts for one job, so a job with several Runs sets up once.
+    # This step has no Quire token in its environment.
+    - name: Set up the product
+      if: inputs.api-token != '' && inputs.setup == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        [ -e .quire/setup ] || exit 0
+        marker="$RUNNER_TEMP/quire-setup-$(printf %s "$PWD" | cksum | cut -d' ' -f1)"
+        if [ -e "$marker" ]; then
+          echo ".quire/setup already ran in this job."
+          exit 0
+        fi
+        if [ ! -x .quire/setup ]; then
+          echo "::error title=Quire::.quire/setup is not executable. Run: git update-index --chmod=+x .quire/setup"
+          exit 1
+        fi
+        echo "::group::.quire/setup"
+        ./.quire/setup
+        echo "::endgroup::"
+        touch "$marker"
 
     - name: Run Quire
       id: quire
